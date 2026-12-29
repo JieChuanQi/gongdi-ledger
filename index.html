@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F766E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="简账" />
+  <title>简账 · 本地记账</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="简账" class="brand-logo" />
+        <div>
+          <div class="brand-title">简账</div>
+          <div class="brand-sub" id="offlineStatus">纯本地存储 · 离线可用</div>
+        </div>
+      </div>
+      <div class="month-switcher" id="globalMonthSwitcher">
+        <button class="icon-btn" id="btnPrevMonth" aria-label="上个月">‹</button>
+        <button class="month-label" id="btnCurrentMonth" title="点击回到本月">2026年12月</button>
+        <button class="icon-btn" id="btnNextMonth" aria-label="下个月">›</button>
+      </div>
+    </header>
+
+    <!-- 主内容区域 -->
+    <main class="main-content">
+      <!-- 视图 1：账单流水 -->
+      <section class="view active" id="view-ledger">
+        <div class="summary-card">
+          <div class="summary-top">
+            <div>
+              <div class="summary-label">本月支出 (元)</div>
+              <div class="summary-main-val" id="sumExpense">0.00</div>
+            </div>
+            <button class="btn-add-inline" id="btnQuickAdd">+ 记一笔</button>
+          </div>
+          <div class="summary-row">
+            <div class="summary-metric">
+              <span class="metric-label">本月收入</span>
+              <span class="metric-val income" id="sumIncome">0.00</span>
+            </div>
+            <div class="summary-metric">
+              <span class="metric-label">本月结余</span>
+              <span class="metric-val" id="sumBalance">0.00</span>
+            </div>
+            <div class="summary-metric">
+              <span class="metric-label">附凭证</span>
+              <span class="metric-val" id="sumReceipts">0 张</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input type="search" id="searchInput" placeholder="搜索备注或分类..." />
+          </div>
+          <button class="chip-btn" id="btnOnlyReceipts" type="button">仅看有凭证</button>
+        </div>
+
+        <div id="recordsContainer" class="records-container"></div>
+      </section>
+
+      <!-- 视图 2：月度统计 -->
+      <section class="view" id="view-stats">
+        <div class="card">
+          <div class="card-header">
+            <h3>分类统计</h3>
+            <div class="seg-control" id="statsTypeSwitch">
+              <button type="button" class="seg-btn active" data-type="expense">支出</button>
+              <button type="button" class="seg-btn" data-type="income">收入</button>
+            </div>
+          </div>
+          <div class="stats-total-bar">
+            <span id="statsTotalLabel">本月总支出</span>
+            <strong id="statsTotalAmount">¥0.00</strong>
+          </div>
+          <div id="statsChartList" class="stats-list"></div>
+        </div>
+      </section>
+
+      <!-- 视图 3：账单导出（XLSX + 压缩 PDF） -->
+      <section class="view" id="view-export">
+        <div class="card">
+          <div class="card-header">
+            <h3>导出范围</h3>
+            <span class="badge-soft" id="exportRangeBadge">0 笔 · 0 张凭证</span>
+          </div>
+          <div class="seg-control full" id="exportScopeSwitch">
+            <button type="button" class="seg-btn active" data-scope="month">当前月份</button>
+            <button type="button" class="seg-btn" data-scope="custom">自定义日期</button>
+            <button type="button" class="seg-btn" data-scope="all">全部账单</button>
+          </div>
+
+          <div class="custom-range hidden" id="customRangeBox">
+            <div class="field-row">
+              <label>开始日期
+                <input type="date" id="exportStartDate" />
+              </label>
+              <label>结束日期
+                <input type="date" id="exportEndDate" />
+              </label>
+            </div>
+          </div>
+
+          <div class="export-project-row">
+            <label class="field-label-block">
+              项目 / 工地名称（可选，用于导出表头与文件名）
+              <input type="text" id="exportProjectName" placeholder="留空则默认显示「收支汇总表」，如：城东工地项目部" maxlength="32" />
+            </label>
+          </div>
+
+          <div class="export-preview-strip" id="exportPreviewStrip">
+            <div><span>支出</span><strong class="text-expense" id="expPreviewExpense">¥0.00</strong></div>
+            <div><span>收入</span><strong class="text-income" id="expPreviewIncome">¥0.00</strong></div>
+            <div><span>收据凭证</span><strong id="expPreviewReceipts">0 张</strong></div>
+          </div>
+        </div>
+
+        <!-- XLSX 导出卡片 -->
+        <div class="card">
+          <div class="export-card-head">
+            <div class="export-icon xlsx">XLS</div>
+            <div>
+              <h3>简洁 XLSX 账单</h3>
+              <p class="muted">包含「账单汇总」与「账单明细」两张表，带凭证编号（R-001）与 PDF 一一对应。</p>
+            </div>
+          </div>
+          <div class="action-row">
+            <button class="btn primary" id="btnExportXlsx" type="button">导出 XLSX 账单</button>
+            <button class="btn outline hidden" id="btnShareXlsx" type="button">分享到微信</button>
+          </div>
+        </div>
+
+        <!-- 压缩 PDF 导出卡片 -->
+        <div class="card">
+          <div class="export-card-head">
+            <div class="export-icon pdf">PDF</div>
+            <div>
+              <h3>压缩 PDF 凭证账单</h3>
+              <p class="muted">第 1 页为收支概览，后续页自动拼版排版收据凭证并深度压缩，适合归档与转发。</p>
+            </div>
+          </div>
+
+          <div class="option-grid">
+            <div class="option-group">
+              <label class="option-label">压缩模式</label>
+              <div class="seg-control full" id="pdfPresetSwitch">
+                <button type="button" class="seg-btn active" data-preset="compact">极致压缩（推荐）</button>
+                <button type="button" class="seg-btn" data-preset="standard">高清彩色</button>
+              </div>
+            </div>
+            <div class="option-group">
+              <label class="option-label">每页排版密度</label>
+              <div class="seg-control full" id="pdfDensitySwitch">
+                <button type="button" class="seg-btn active" data-perpage="4">4 张/页（紧凑）</button>
+                <button type="button" class="seg-btn" data-perpage="2">2 张/页（大图）</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="progress-box hidden" id="pdfProgressBox">
+            <div class="progress-text" id="pdfProgressText">正在准备...</div>
+            <div class="progress-track"><div class="progress-fill" id="pdfProgressFill"></div></div>
+          </div>
+
+          <div class="export-result hidden" id="pdfResultBox">
+            <div class="export-result-info" id="pdfResultInfo"></div>
+            <div class="action-row">
+              <button class="btn outline small" id="btnPreviewPdf" type="button">浏览器预览</button>
+              <button class="btn primary small" id="btnDownloadLastPdf" type="button">保存 PDF</button>
+              <button class="btn outline small hidden" id="btnShareLastPdf" type="button">分享到微信</button>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button class="btn primary" id="btnExportPdf" type="button">生成压缩 PDF 账单</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 视图 4：本地存储与备份 -->
+      <section class="view" id="view-data">
+        <div class="card">
+          <div class="card-header">
+            <h3>本地存储状态</h3>
+            <span class="badge-soft" id="persistBadge">检测中</span>
+          </div>
+          <div class="storage-grid">
+            <div class="storage-item">
+              <span class="muted">账单笔数</span>
+              <strong id="stRecords">0</strong>
+            </div>
+            <div class="storage-item">
+              <span class="muted">收据图片</span>
+              <strong id="stImages">0 张</strong>
+            </div>
+            <div class="storage-item">
+              <span class="muted">图片占用</span>
+              <strong id="stImgSize">0 KB</strong>
+            </div>
+            <div class="storage-item">
+              <span class="muted">浏览器配额</span>
+              <strong id="stQuota">充足</strong>
+            </div>
+          </div>
+          <p class="hint-text">
+            所有账单与收据图片均保存在本机浏览器的 IndexedDB 中，不上传任何服务器。为防止手动清理浏览器数据导致丢失，建议每月做一次 ZIP 全量备份。
+          </p>
+        </div>
+
+        <div class="card">
+          <h3>全量备份与恢复（含图片）</h3>
+          <p class="muted" style="margin: 6px 0 14px;">将全部账单记录与收据图片打包为一个 .zip 文件，换手机或重装浏览器时可一键无损恢复。</p>
+          <div class="action-row">
+            <button class="btn primary" id="btnBackupZip" type="button">导出全量 ZIP 备份</button>
+            <button class="btn outline" id="btnRestoreZip" type="button">从 ZIP 备份恢复</button>
+            <input type="file" id="restoreZipInput" accept=".zip,application/zip" class="hidden" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>快捷工具</h3>
+          <div class="tool-list">
+            <div class="tool-row">
+              <div>
+                <div class="tool-title">导入工地演示账单（含模拟收据）</div>
+                <div class="muted">生成 6 笔工地收支与 4 张模拟结算凭证，快速体验压图与 XLSX/PDF 导出</div>
+              </div>
+              <button class="btn outline small" id="btnSeedDemo" type="button">导入示例</button>
+            </div>
+            <div class="tool-row danger-row">
+              <div>
+                <div class="tool-title">清空本地全部数据</div>
+                <div class="muted">删除全部账单和收据图片，操作不可撤销</div>
+              </div>
+              <button class="btn danger small" id="btnClearAll" type="button">清空数据</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部导航栏 -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="ledger" type="button">
+        <span class="nav-icon">📒</span>
+        <span>账单</span>
+      </button>
+      <button class="nav-item" data-tab="stats" type="button">
+        <span class="nav-icon">📊</span>
+        <span>统计</span>
+      </button>
+      <button class="nav-item" data-tab="export" type="button">
+        <span class="nav-icon">📤</span>
+        <span>导出</span>
+      </button>
+      <button class="nav-item" data-tab="data" type="button">
+        <span class="nav-icon">💾</span>
+        <span>数据</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 记一笔 / 编辑弹窗 -->
+  <div class="modal-backdrop hidden" id="editorModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="editorTitle">记一笔</h3>
+        <button class="icon-btn" id="btnCloseEditor" aria-label="关闭">✕</button>
+      </div>
+      <form id="recordForm" class="modal-body">
+        <div class="seg-control full" id="formTypeSwitch">
+          <button type="button" class="seg-btn active" data-type="expense">支出</button>
+          <button type="button" class="seg-btn" data-type="income">收入</button>
+        </div>
+
+        <div class="amount-input-box">
+          <span class="currency">¥</span>
+          <input
+            type="number"
+            id="fieldAmount"
+            inputmode="decimal"
+            step="0.01"
+            min="0.01"
+            placeholder="0.00"
+            required
+          />
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">分类</label>
+          <div class="category-grid" id="categoryGrid"></div>
+        </div>
+
+        <div class="field-row">
+          <label class="field-label-block">
+            日期
+            <input type="date" id="fieldDate" required />
+          </label>
+          <label class="field-label-block">
+            备注
+            <input type="text" id="fieldNote" placeholder="如：水泥30袋、挖机台班、点工结算..." maxlength="60" />
+          </label>
+        </div>
+
+        <div class="form-section">
+          <div class="receipt-section-head">
+            <label class="field-label">收据 / 凭证图片（最多 6 张）</label>
+            <div class="compress-mode-toggle" id="compressModeSwitch">
+              <button type="button" class="mini-pill active" data-mode="receipt" title="灰度增强，体积最小">黑白增强</button>
+              <button type="button" class="mini-pill" data-mode="color" title="保留彩色压缩">彩色压缩</button>
+            </div>
+          </div>
+
+          <div class="upload-actions">
+            <label class="upload-btn">
+              📷 拍照添加
+              <input type="file" id="inputCamera" accept="image/*" capture="environment" class="hidden" />
+            </label>
+            <label class="upload-btn">
+              🖼️ 相册选图
+              <input type="file" id="inputGallery" accept="image/*" multiple class="hidden" />
+            </label>
+          </div>
+
+          <div class="compress-hint hidden" id="compressStatus">正在压缩收据图片...</div>
+          <div class="thumb-list" id="editorThumbList"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn outline" id="btnCancelEditor">取消</button>
+          <button type="submit" class="btn primary" id="btnSaveRecord">保存账单</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 账单详情弹窗 -->
+  <div class="modal-backdrop hidden" id="detailModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3>账单详情</h3>
+        <button class="icon-btn" id="btnCloseDetail" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body" id="detailBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn danger-outline" id="btnDeleteRecord">删除</button>
+        <button type="button" class="btn primary" id="btnEditRecord">编辑</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图片全屏预览灯箱 -->
+  <div class="lightbox hidden" id="imageLightbox">
+    <button class="lightbox-close" id="btnCloseLightbox" aria-label="关闭">✕</button>
+    <img id="lightboxImg" alt="收据大图" />
+    <div class="lightbox-meta" id="lightboxMeta"></div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
